@@ -1,141 +1,128 @@
 import OMAStatements.S_oeis_a390583
-import Mathlib
 
-/-!
-# A390583: two equal circles in a Descartes configuration
+-- Credit: Cornelius Lytollis (@con123-gif), assisted by ChatGPT/Codex.
+-- Descartes' theorem and elementary reduced-fraction uniqueness are prior mathematics.
+-- Background: C. J. Bradley, Challenges in Geometry (2005), Section 7.2.
+-- The primitive gcd argument is supplied in full below; no new-method priority is claimed.
 
-Descartes' relation with curvatures `1/x, 1/y, 1/R, 1/R` is `R (y - x)^2 = 4 x y (x + y)` (`key`).
-Write `x = x' g`, `y = y' g` with `g = gcd x y`, `x'`, `y'` coprime, and `D = y' - x'`, so
-`R D^2 = 4 g x' y' (x' + y')`. As `gcd g R = 1`, `g ∣ D^2`; put `D^2 = g q`, so
-`R q = 4 x' y' (x' + y')`. Since `q` is coprime to `x'` and `y'` and `x' + y' = D + 2x'`, one gets
-`q ∣ 4 (D + 2x')`, then `q ∣ 8D`, then `q ∣ 16`. Now `y - x = g D` and `q (y - x) = D^3`:
-`q = 1, 4, 8` give `D^3`, `2 (D/2)^3`, `(D/2)^3`, while `q = 2` (then `2 ∣ g` and `2 ∣ R`) and
-`q = 16` (then `2R` is a product of odd numbers) are impossible.
--/
+namespace OMA.S_oeis_a390583
 
-namespace OMA.A390583Proof
-open OMA.S_oeis_a390583
+private lemma reduced_cross_product {R g D N : ℕ}
+    (h : R * D = g * N) (hRg : R.Coprime g) (hDN : D.Coprime N) : g = D := by
+  apply Nat.dvd_antisymm
+  · exact hRg.symm.dvd_of_dvd_mul_left (show g ∣ R * D from ⟨N, h⟩)
+  · exact hDN.dvd_of_dvd_mul_right
+      (show D ∣ g * N from ⟨R, by simpa [mul_comm] using h.symm⟩)
 
-/-- Two equal circles: `R (y - x)^2 = 4 x y (x + y)`. -/
-lemma key {x y R : ℕ} (hx : 0 < x) (hxy : x ≤ y) (hR : 0 < R) (hd : descartes x y R R) :
-    R * (y - x) ^ 2 = 4 * x * y * (x + y) := by
-  unfold descartes at hd
-  have : (x : ℚ) ≠ 0 := by positivity
-  have : (y : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  have : (R : ℚ) ≠ 0 := by positivity
-  have : ((R * (y - x) ^ 2 : ℕ) : ℚ) = ((4 * x * y * (x + y) : ℕ) : ℚ) := by
-    push_cast [Nat.cast_sub hxy]
-    linear_combination (norm := skip) (-(x : ℚ) ^ 2 * y ^ 2 * R) * hd
-    field_simp
+private lemma normalized_difference (a delta g R : ℕ)
+    (hcop : delta.Coprime a) (hprim : g.Coprime R)
+    (heq : R * delta ^ 2 = 4 * g * a * (a + delta) * (2 * a + delta)) :
+    ∃ k : ℕ, g * delta = k ^ 3 ∨ g * delta = 2 * k ^ 3 := by
+  by_cases ho : Odd delta
+  · have hc2 : delta.Coprime 2 := ho.coprime_two_right
+    have hc4 : delta.Coprime 4 := by simpa using hc2.pow_right 2
+    have hcab : delta.Coprime (a + delta) := by simpa using hcop
+    have hcac : delta.Coprime (2 * a + delta) := by
+      simpa using hc2.mul_right hcop
+    have hN : delta.Coprime (4 * a * (a + delta) * (2 * a + delta)) :=
+      ((hc4.mul_right hcop).mul_right hcab).mul_right hcac
+    have hg : g = delta ^ 2 := reduced_cross_product
+      (by nlinarith only [heq]) hprim.symm (hN.pow_left 2)
+    refine ⟨delta, Or.inl ?_⟩
+    rw [hg]
     ring
-  exact_mod_cast this
+  · obtain ⟨d, rfl⟩ := (Nat.not_odd_iff_even.mp ho).two_dvd
+    have h2a : (2 : ℕ).Coprime a := (Nat.coprime_mul_iff_left.mp hcop).1
+    have hda : d.Coprime a := (Nat.coprime_mul_iff_left.mp hcop).2
+    by_cases hdo : Odd d
+    · have hd2 : d.Coprime 2 := hdo.coprime_two_right
+      have hdab : d.Coprime (a + 2 * d) :=
+        (Nat.coprime_add_mul_right_right d a 2).mpr hda
+      have hdac : d.Coprime (a + d) := by simpa using hda
+      have hN : d.Coprime (2 * a * (a + 2 * d) * (a + d)) :=
+        ((hd2.mul_right hda).mul_right hdab).mul_right hdac
+      have hsmall : R * d ^ 2 = g * (2 * a * (a + 2 * d) * (a + d)) := by
+        nlinarith only [heq]
+      have hg : g = d ^ 2 := reduced_cross_product hsmall hprim.symm (hN.pow_left 2)
+      refine ⟨d, Or.inr ?_⟩
+      rw [hg]
+      ring
+    · obtain ⟨e, rfl⟩ := (Nat.not_odd_iff_even.mp hdo).two_dvd
+      have hea : e.Coprime a := (Nat.coprime_mul_iff_left.mp hda).2
+      have heab : e.Coprime (a + 4 * e) :=
+        (Nat.coprime_add_mul_right_right e a 4).mpr hea
+      have heac : e.Coprime (a + 2 * e) :=
+        (Nat.coprime_add_mul_right_right e a 2).mpr hea
+      have h2ab : (2 : ℕ).Coprime (a + 4 * e) := by
+        convert (Nat.coprime_add_mul_right_right 2 a (2 * e)).mpr h2a using 1 <;> ring
+      have h2ac : (2 : ℕ).Coprime (a + 2 * e) :=
+        (Nat.coprime_add_mul_left_right 2 a e).mpr h2a
+      have h2N : (2 : ℕ).Coprime (a * (a + 4 * e) * (a + 2 * e)) :=
+        (h2a.mul_right h2ab).mul_right h2ac
+      have heN : e.Coprime (a * (a + 4 * e) * (a + 2 * e)) :=
+        (hea.mul_right heab).mul_right heac
+      have hDN : (2 * e ^ 2).Coprime (a * (a + 4 * e) * (a + 2 * e)) :=
+        h2N.mul_left (heN.pow_left 2)
+      have hsmall : R * (2 * e ^ 2) = g * (a * (a + 4 * e) * (a + 2 * e)) := by
+        nlinarith only [heq]
+      have hg : g = 2 * e ^ 2 := reduced_cross_product hsmall hprim.symm hDN
+      refine ⟨2 * e, Or.inl ?_⟩
+      rw [hg]
+      ring
 
-theorem main' : ∀ x y R : ℕ, 0 < x → x ≤ y → y ≤ R →
-    Nat.Coprime (Nat.gcd x y) R → descartes x y R R →
+private lemma cleared_descartes {x y R : ℕ}
+    (hx : 0 < x) (hxy : x ≤ y) (hyR : y ≤ R) (hd : descartes x y R R) :
+    R * (y - x) ^ 2 = 4 * x * y * (x + y) := by
+  have hy : 0 < y := lt_of_lt_of_le hx hxy
+  have hR : 0 < R := lt_of_lt_of_le hy hyR
+  have hxq : (x : ℚ) ≠ 0 := by exact_mod_cast (Nat.ne_of_gt hx)
+  have hyq : (y : ℚ) ≠ 0 := by exact_mod_cast (Nat.ne_of_gt hy)
+  have hRq : (R : ℚ) ≠ 0 := by exact_mod_cast (Nat.ne_of_gt hR)
+  unfold descartes at hd
+  field_simp [hxq, hyq, hRq] at hd
+  have hz : (R : ℚ) * ((R : ℚ) * ((y : ℚ) - x) ^ 2 -
+      4 * (x : ℚ) * y * (x + y)) = 0 := by
+    nlinarith only [hd]
+  have hq : (R : ℚ) * ((y : ℚ) - x) ^ 2 = 4 * (x : ℚ) * y * (x + y) := by
+    have := (mul_eq_zero.mp hz).resolve_left hRq
+    linarith only [this]
+  have hq' : (R : ℚ) * ((y - x : ℕ) : ℚ) ^ 2 =
+      4 * (x : ℚ) * y * (x + y) := by
+    simpa only [Nat.cast_sub hxy] using hq
+  exact_mod_cast hq'
+
+private lemma full_result (x y R : ℕ) (hx : 0 < x) (hxy : x ≤ y) (hyR : y ≤ R)
+    (hprim : Nat.Coprime (Nat.gcd x y) R) (hd : descartes x y R R) :
     ∃ k : ℕ, y - x = k ^ 3 ∨ y - x = 2 * k ^ 3 := by
-  intro x y R hx hxy hyR hcop hd
-  have hR : 0 < R := by omega
-  have hE := key hx hxy hR hd
-  obtain ⟨g, x', y', hg0, hco, hxe, hye⟩ := Nat.exists_coprime' (Nat.gcd_pos_of_pos_left y hx)
-  have hgx : Nat.gcd x y = g := by rw [hxe, hye, Nat.gcd_mul_right, hco.gcd_eq_one, one_mul]
-  rw [hgx] at hcop
-  subst hxe hye
-  have hx'y' : x' ≤ y' := Nat.le_of_mul_le_mul_right hxy hg0
-  obtain ⟨D, hD⟩ : ∃ D, D = y' - x' := ⟨_, rfl⟩
-  have hdiff : y' * g - x' * g = D * g := by rw [hD, Nat.sub_mul]
-  have hsum : x' + y' = D + 2 * x' := by omega
-  rw [hdiff] at hE ⊢
-  have hE2 : R * D ^ 2 = 4 * x' * y' * (x' + y') * g := by
-    have h : R * D ^ 2 * g ^ 2 = 4 * x' * y' * (x' + y') * g * g ^ 2 := by
-      have := hE; ring_nf at this ⊢; linarith
-    exact Nat.eq_of_mul_eq_mul_right (by positivity) h
-  -- `g` divides `D^2`
-  have hdv : g ∣ R * D ^ 2 := ⟨4 * x' * y' * (x' + y'), by rw [hE2]; ring⟩
-  obtain ⟨q, hq⟩ := hcop.dvd_of_dvd_mul_left hdv
-  have hRq : R * q = 4 * x' * y' * (x' + y') := by
-    have h : R * q * g = 4 * x' * y' * (x' + y') * g := by rw [← hE2, hq]; ring
-    exact Nat.eq_of_mul_eq_mul_right hg0 h
-  have hDx : Nat.Coprime D x' := by rw [hD]; exact (Nat.coprime_sub_self_left hx'y').mpr hco.symm
-  have hDy : Nat.Coprime D y' := by rw [hD]; exact (Nat.coprime_self_sub_left hx'y').mpr hco
-  have hqD : q ∣ D ^ 2 := ⟨g, by rw [hq]; ring⟩
-  have hqx : Nat.Coprime q x' := Nat.Coprime.coprime_dvd_left hqD (hDx.pow_left 2)
-  have hqy : Nat.Coprime q y' := Nat.Coprime.coprime_dvd_left hqD (hDy.pow_left 2)
-  -- `q ∣ 16`
-  have hq1 : q ∣ 4 * (D + 2 * x') := by
-    have h : q ∣ x' * (y' * (4 * (x' + y'))) := ⟨R, by rw [mul_comm q R, hRq]; ring⟩
-    rw [← hsum]
-    exact hqy.dvd_of_dvd_mul_left (hqx.dvd_of_dvd_mul_left h)
-  have hq2 : q ∣ x' * (8 * D) := by
-    have h1 : q ∣ 4 * D ^ 2 + x' * (8 * D) := by
-      have := Dvd.dvd.mul_left hq1 D
-      have e : D * (4 * (D + 2 * x')) = 4 * D ^ 2 + x' * (8 * D) := by ring
-      rwa [e] at this
-    exact (Nat.dvd_add_right (Dvd.dvd.mul_left hqD 4)).mp h1
-  have hq3 : q ∣ 8 * D := hqx.dvd_of_dvd_mul_left hq2
-  have hq4 : q ∣ x' * 16 := by
-    have h1 : q ∣ 8 * D + x' * 16 := by
-      have := Dvd.dvd.mul_left hq1 2
-      have e : 2 * (4 * (D + 2 * x')) = 8 * D + x' * 16 := by ring
-      rwa [e] at this
-    exact (Nat.dvd_add_right hq3).mp h1
-  have hq16 : q ∣ 16 := hqx.dvd_of_dvd_mul_left hq4
-  have hqle : q ≤ 16 := Nat.le_of_dvd (by norm_num) hq16
-  have two_dvd_of_sq {n m : ℕ} (h : n ^ 2 = 2 * m) : 2 ∣ n :=
-    Nat.Prime.dvd_of_dvd_pow Nat.prime_two ⟨m, h⟩
-  interval_cases q <;> norm_num at hq16
-  · -- q = 1
-    exact ⟨D, Or.inl (by rw [show g = D ^ 2 by rw [hq]; ring]; ring)⟩
-  · -- q = 2: impossible
-    exfalso
-    obtain ⟨E, rfl⟩ := two_dvd_of_sq (show D ^ 2 = 2 * g by rw [hq]; ring)
-    have hg2 : 2 ∣ g := ⟨E ^ 2, by
-      have h : g * 2 = 2 * E ^ 2 * 2 := by rw [← hq]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h⟩
-    have ox : Odd x' := Nat.coprime_two_left.mp hqx
-    have oy : Odd y' := Nat.coprime_two_left.mp hqy
-    obtain ⟨s, hs⟩ : 2 ∣ x' + y' := by
-      obtain ⟨a, ha⟩ := ox; obtain ⟨b, hb⟩ := oy; exact ⟨a + b + 1, by omega⟩
-    have hR' : R = 4 * x' * y' * s := by
-      have h : R * 2 = 4 * x' * y' * s * 2 := by rw [hRq, hs]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h
-    have hR2 : 2 ∣ R := ⟨2 * x' * y' * s, by rw [hR']; ring⟩
-    exact Nat.not_coprime_of_dvd_of_dvd (by norm_num) hg2 hR2 hcop
-  · -- q = 4
-    obtain ⟨E, rfl⟩ := two_dvd_of_sq (show D ^ 2 = 2 * (2 * g) by rw [hq]; ring)
-    have hg : g = E ^ 2 := by
-      have h : g * 4 = E ^ 2 * 4 := by rw [← hq]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h
-    exact ⟨E, Or.inr (by rw [hg]; ring)⟩
-  · -- q = 8
-    obtain ⟨E, rfl⟩ := two_dvd_of_sq (show D ^ 2 = 2 * (4 * g) by rw [hq]; ring)
-    have hE' : E ^ 2 = 2 * g := by
-      have h : E ^ 2 * 4 = 2 * g * 4 := by rw [show E ^ 2 * 4 = (2 * E) ^ 2 by ring, hq]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h
-    obtain ⟨F, rfl⟩ := two_dvd_of_sq hE'
-    have hg : g = 2 * F ^ 2 := by
-      have h : g * 2 = 2 * F ^ 2 * 2 := by rw [show g * 2 = 2 * g by ring, ← hE']; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h
-    exact ⟨2 * F, Or.inl (by rw [hg]; ring)⟩
-  · -- q = 16: impossible
-    exfalso
-    obtain ⟨E, rfl⟩ := two_dvd_of_sq (show D ^ 2 = 2 * (8 * g) by rw [hq]; ring)
-    have hE' : E ^ 2 = 2 * (2 * g) := by
-      have h : E ^ 2 * 4 = 2 * (2 * g) * 4 := by rw [show E ^ 2 * 4 = (2 * E) ^ 2 by ring, hq]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h
-    obtain ⟨F, rfl⟩ := two_dvd_of_sq hE'
-    have ox : Odd x' := Nat.coprime_two_left.mp (Nat.Coprime.coprime_dvd_left (by norm_num) hqx)
-    have oy : Odd y' := Nat.coprime_two_left.mp (Nat.Coprime.coprime_dvd_left (by norm_num) hqy)
-    have h2R : 2 * R = x' * y' * (2 * F + x') := by
-      have h : 2 * R * 8 = x' * y' * (2 * F + x') * 8 := by
-        calc 2 * R * 8 = R * 16 := by ring
-          _ = 4 * x' * y' * (x' + y') := hRq
-          _ = x' * y' * (2 * F + x') * 8 := by rw [hsum]; ring
-      exact Nat.eq_of_mul_eq_mul_right (by norm_num) h
-    have hodd : Odd (x' * y' * (2 * F + x')) :=
-      (ox.mul oy).mul (by obtain ⟨a, ha⟩ := ox; exact ⟨F + a, by omega⟩)
-    rw [← h2R] at hodd
-    exact (Nat.not_even_iff_odd.mpr hodd) ⟨R, by ring⟩
+  let g := Nat.gcd x y
+  let a := x / g
+  let b := y / g
+  have hg : 0 < g := Nat.gcd_pos_of_pos_left y hx
+  have hxa : x = g * a := by
+    dsimp [a, g]
+    exact (Nat.mul_div_cancel' (Nat.gcd_dvd_left x y)).symm
+  have hyb : y = g * b := by
+    dsimp [b, g]
+    exact (Nat.mul_div_cancel' (Nat.gcd_dvd_right x y)).symm
+  have hab : a ≤ b := Nat.le_of_mul_le_mul_left (by simpa [← hxa, ← hyb] using hxy) hg
+  have habc : a.Coprime b := Nat.coprime_div_gcd_div_gcd hg
+  let delta := b - a
+  have hbd : b = a + delta := by dsimp [delta]; omega
+  have hda : delta.Coprime a := (Nat.coprime_sub_self_left hab).mpr habc.symm
+  have hdiff : y - x = g * delta := by
+    have : y = x + g * delta := by rw [hyb, hxa, hbd]; ring
+    omega
+  have heq : R * delta ^ 2 = 4 * g * a * (a + delta) * (2 * a + delta) := by
+    apply Nat.eq_of_mul_eq_mul_left (show 0 < g ^ 2 by positivity)
+    calc
+      g ^ 2 * (R * delta ^ 2) = R * (y - x) ^ 2 := by rw [hdiff]; ring
+      _ = 4 * x * y * (x + y) := cleared_descartes hx hxy hyR hd
+      _ = g ^ 2 * (4 * g * a * (a + delta) * (2 * a + delta)) := by
+        rw [hxa, hyb, hbd]
+        ring
+  simpa only [hdiff] using normalized_difference a delta g R hda hprim heq
 
-end OMA.A390583Proof
+end OMA.S_oeis_a390583
 
-theorem OMA.solution : type_of% @OMA.S_oeis_a390583.main := OMA.A390583Proof.main'
+theorem OMA.solution : type_of% @OMA.S_oeis_a390583.main := by
+  exact OMA.S_oeis_a390583.full_result
