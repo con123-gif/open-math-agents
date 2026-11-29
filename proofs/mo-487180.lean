@@ -1,115 +1,131 @@
 import OMAStatements.S_mo_487180
 
-/-!
-Take the four pairwise sums of two pairs of functions. The two pairs have
-disjoint sets of disagreement, so every one of the four functions has a
-distinct partner with the same value at every specified point.
+/-
+Counterexample to BPP's floor-sum unique-minimum conjecture.
+Cornelius Lytollis (@con123-gif), assisted by ChatGPT/Codex
+(GPT-6; exact serving variant not exposed).
+The four functions have positive integer lists
+(2,2,2,3), (1,2,3,3), (1,2,2,4), (1,1,3,4).
+Two floor differences have disjoint supports, forcing equal-valued pairs
+at every real argument. Standard floor-add inequalities prove this
+globally, including all discontinuities, without a finite search.
 -/
 
 namespace OMA.MO487180
 
 open OMA.S_mo_487180
 
-private noncomputable def u (a : Bool) (x : ℝ) : ℤ :=
-  if a then 2 * ⌊2 * x⌋ else ⌊x⌋ + ⌊3 * x⌋
+noncomputable section
 
-private noncomputable def v (b : Bool) (x : ℝ) : ℤ :=
-  if b then ⌊2 * x⌋ + ⌊3 * x⌋ else ⌊x⌋ + ⌊4 * x⌋
+def f0 (x : ℝ) : ℤ := 3 * ⌊2 * x⌋ + ⌊3 * x⌋
+def f1 (x : ℝ) : ℤ := ⌊x⌋ + ⌊2 * x⌋ + 2 * ⌊3 * x⌋
+def f2 (x : ℝ) : ℤ := ⌊x⌋ + 2 * ⌊2 * x⌋ + ⌊4 * x⌋
+def f3 (x : ℝ) : ℤ := 2 * ⌊x⌋ + ⌊3 * x⌋ + ⌊4 * x⌋
 
-private noncomputable def candidate (ab : Bool × Bool) (x : ℝ) : ℤ :=
-  u ab.1 x + v ab.2 x
+theorem disjoint_floor_differences (x : ℝ) :
+    ⌊3 * x⌋ - 2 * ⌊2 * x⌋ + ⌊x⌋ = 0 ∨
+      ⌊4 * x⌋ - ⌊3 * x⌋ - ⌊2 * x⌋ + ⌊x⌋ = 0 := by
+  have h20 := Int.le_floor_add x x
+  have h21 := Int.le_floor_add_floor x x
+  have h30 := Int.le_floor_add (2 * x) x
+  have h31 := Int.le_floor_add_floor (2 * x) x
+  have h40 := Int.le_floor_add (3 * x) x
+  have h41 := Int.le_floor_add_floor (3 * x) x
+  have h40' := Int.le_floor_add (2 * x) (2 * x)
+  have h41' := Int.le_floor_add_floor (2 * x) (2 * x)
+  rw [show x + x = 2 * x by ring] at h20 h21
+  rw [show 2 * x + x = 3 * x by ring] at h30 h31
+  rw [show 3 * x + x = 4 * x by ring] at h40 h41
+  rw [show 2 * x + 2 * x = 4 * x by ring] at h40' h41'
+  omega
 
-private theorem shiftFloor (x : ℝ) (k : ℤ) :
-    ⌊(k : ℝ) * x⌋ = ⌊(k : ℝ) * (x - ⌊x⌋)⌋ + k * ⌊x⌋ := by
-  have he : (k : ℝ) * x =
-      (k : ℝ) * (x - ⌊x⌋) + ((k * ⌊x⌋ : ℤ) : ℝ) := by
-    push_cast
-    ring
-  rw [he, Int.floor_add_intCast]
-
-private theorem ties (x : ℝ) : u false x = u true x ∨ v false x = v true x := by
-  let t : ℝ := x - ⌊x⌋
-  have ht : 0 ≤ t := sub_nonneg.mpr (Int.floor_le x)
-  have htz : t < 1 :=
-    sub_lt_iff_lt_add.mpr (by simpa [add_comm] using Int.lt_floor_add_one x)
-  have h2 : ⌊2 * x⌋ = ⌊2 * t⌋ + 2 * ⌊x⌋ := by
-    exact_mod_cast shiftFloor x 2
-  have h3 : ⌊3 * x⌋ = ⌊3 * t⌋ + 3 * ⌊x⌋ := by
-    exact_mod_cast shiftFloor x 3
-  have h4 : ⌊4 * x⌋ = ⌊4 * t⌋ + 4 * ⌊x⌋ := by
-    exact_mod_cast shiftFloor x 4
-  have floor_value (z : ℝ) (i : ℤ) (hlo : (i : ℝ) ≤ z)
-      (hhi : z < (i : ℝ) + 1) : ⌊z⌋ = i := Int.floor_eq_iff.mpr ⟨hlo, hhi⟩
-  have uTie (h : ⌊3 * t⌋ = 2 * ⌊2 * t⌋) : u false x = u true x := by
-    simp only [u, Bool.false_eq_true, ↓reduceIte]
-    rw [h3, h2, h]
-    ring
-  have vTie (h : ⌊4 * t⌋ = ⌊2 * t⌋ + ⌊3 * t⌋) : v false x = v true x := by
-    simp only [v, Bool.false_eq_true, ↓reduceIte]
-    rw [h4, h2, h3, h]
-    ring
-  by_cases hlow : t < 1 / 3
+theorem pair_ties (x : ℝ) :
+    (f0 x = f1 x ∧ f2 x = f3 x) ∨ (f0 x = f2 x ∧ f1 x = f3 x) := by
+  rcases disjoint_floor_differences x with h | h
   · left
-    apply uTie
-    rw [show ⌊3 * t⌋ = 0 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith),
-      show ⌊2 * t⌋ = 0 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith)] <;> norm_num
-  by_cases hhigh : 2 / 3 ≤ t
-  · left
-    apply uTie
-    rw [show ⌊3 * t⌋ = 2 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith),
-      show ⌊2 * t⌋ = 1 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith)] <;> norm_num
-  right
-  apply vTie
-  have hf3 : ⌊3 * t⌋ = 1 := floor_value _ _ (by norm_num; linarith) (by norm_num; linarith)
-  rw [hf3]
-  by_cases hhalf : t < 1 / 2
-  · rw [show ⌊4 * t⌋ = 1 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith),
-      show ⌊2 * t⌋ = 0 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith)] <;> norm_num
-  · rw [show ⌊4 * t⌋ = 2 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith),
-      show ⌊2 * t⌋ = 1 by exact floor_value _ _ (by norm_num; linarith) (by norm_num; linarith)] <;> norm_num
+    constructor <;> simp only [f0, f1, f2, f3] <;> omega
+  · right
+    constructor <;> simp only [f0, f1, f2, f3] <;> omega
 
-private theorem eachFloorSum (a b : Bool) : isFloorSum (candidate (a, b)) := by
-  cases a <;> cases b
-  · refine ⟨[1, 3, 1, 4], by decide, funext fun x => ?_⟩
-    simp [candidate, u, v, floorSum, add_assoc]
-  · refine ⟨[1, 3, 2, 3], by decide, funext fun x => ?_⟩
-    simp [candidate, u, v, floorSum, add_assoc]
-  · refine ⟨[2, 2, 1, 4], by decide, funext fun x => ?_⟩
-    simp [candidate, u, v, floorSum, two_mul, add_assoc]
-  · refine ⟨[2, 2, 2, 3], by decide, funext fun x => ?_⟩
-    simp [candidate, u, v, floorSum, two_mul, add_assoc]
-
-private theorem flipFirst (a b : Bool) : candidate (!a, b) ≠ candidate (a, b) := by
+theorem f0_ne_f1 : f0 ≠ f1 := by
   intro h
-  have he := congrFun h (1 / 3 : ℝ)
-  cases a <;> cases b <;> norm_num [candidate, u, v] at he
+  have hh := congrArg (fun f : ℝ → ℤ => f (1 / 3)) h
+  norm_num [f0, f1] at hh
 
-private theorem flipSecond (a b : Bool) : candidate (a, !b) ≠ candidate (a, b) := by
+theorem f0_ne_f2 : f0 ≠ f2 := by
   intro h
-  have he := congrFun h (1 / 4 : ℝ)
-  cases a <;> cases b <;> norm_num [candidate, u, v] at he
+  have hh := congrArg (fun f : ℝ → ℤ => f (1 / 4)) h
+  norm_num [f0, f2] at hh
 
-theorem disproof : ¬ (type_of% @OMA.S_mo_487180.main) := by
+theorem f0_ne_f3 : f0 ≠ f3 := by
+  intro h
+  have hh := congrArg (fun f : ℝ → ℤ => f (1 / 4)) h
+  norm_num [f0, f3] at hh
+
+theorem f1_ne_f2 : f1 ≠ f2 := by
+  intro h
+  have hh := congrArg (fun f : ℝ → ℤ => f (1 / 4)) h
+  norm_num [f1, f2] at hh
+
+theorem f1_ne_f3 : f1 ≠ f3 := by
+  intro h
+  have hh := congrArg (fun f : ℝ → ℤ => f (1 / 4)) h
+  norm_num [f1, f3] at hh
+
+theorem f2_ne_f3 : f2 ≠ f3 := by
+  intro h
+  have hh := congrArg (fun f : ℝ → ℤ => f (1 / 3)) h
+  norm_num [f2, f3] at hh
+
+theorem f0_floorSum : isFloorSum f0 := by
+  refine ⟨[2, 2, 2, 3], by simp, ?_⟩
+  funext x
+  simp [floorSum, f0] <;> ring
+
+theorem f1_floorSum : isFloorSum f1 := by
+  refine ⟨[1, 2, 3, 3], by simp, ?_⟩
+  funext x
+  simp [floorSum, f1] <;> ring
+
+theorem f2_floorSum : isFloorSum f2 := by
+  refine ⟨[1, 2, 2, 4], by simp, ?_⟩
+  funext x
+  simp [floorSum, f2] <;> ring
+
+theorem f3_floorSum : isFloorSum f3 := by
+  refine ⟨[1, 1, 3, 4], by simp, ?_⟩
+  funext x
+  simp [floorSum, f3] <;> ring
+
+theorem counterexample : ¬ (type_of% @OMA.S_mo_487180.main) := by
   classical
   intro h
-  let S := (Finset.univ : Finset (Bool × Bool)).image candidate
-  have memCandidate (ab : Bool × Bool) : candidate ab ∈ S :=
-    Finset.mem_image_of_mem _ (Finset.mem_univ _)
-  have hn : S.Nonempty := ⟨candidate (false, false), memCandidate _⟩
-  have hs : ∀ f ∈ S, isFloorSum f := by
+  let S : Finset (ℝ → ℤ) := {f0, f1, f2, f3}
+  have hS : ∀ f ∈ S, isFloorSum f := by
     intro f hf
-    obtain ⟨⟨a, b⟩, _, rfl⟩ := Finset.mem_image.mp hf
-    exact eachFloorSum a b
-  obtain ⟨x, _, f, hf, hstrict⟩ := h S hn hs
-  obtain ⟨⟨a, b⟩, _, rfl⟩ := Finset.mem_image.mp hf
-  rcases ties x with hu | hv
-  · have he : candidate (!a, b) x = candidate (a, b) x := by
-      cases a <;> simp [candidate, hu]
-    exact (ne_of_lt (hstrict _ (memCandidate _) (flipFirst a b))) he.symm
-  · have he : candidate (a, !b) x = candidate (a, b) x := by
-      cases b <;> simp [candidate, hv]
-    exact (ne_of_lt (hstrict _ (memCandidate _) (flipSecond a b))) he.symm
+    simp only [S, Finset.mem_insert, Finset.mem_singleton] at hf
+    rcases hf with rfl | rfl | rfl | rfl
+    · exact f0_floorSum
+    · exact f1_floorSum
+    · exact f2_floorSum
+    · exact f3_floorSum
+  obtain ⟨x, hx, f, hf, hmin⟩ := h S (by simp [S]) hS
+  have hf' : f = f0 ∨ f = f1 ∨ f = f2 ∨ f = f3 := by
+    simpa only [S, Finset.mem_insert, Finset.mem_singleton] using hf
+  rcases hf' with rfl | rfl | rfl | rfl
+  all_goals rcases pair_ties x with hp | hp
+  · exact (ne_of_lt (hmin f1 (by simp [S]) f0_ne_f1.symm)) hp.1
+  · exact (ne_of_lt (hmin f2 (by simp [S]) f0_ne_f2.symm)) hp.1
+  · exact (ne_of_lt (hmin f0 (by simp [S]) f0_ne_f1)) hp.1.symm
+  · exact (ne_of_lt (hmin f3 (by simp [S]) f1_ne_f3.symm)) hp.2
+  · exact (ne_of_lt (hmin f3 (by simp [S]) f2_ne_f3.symm)) hp.2
+  · exact (ne_of_lt (hmin f0 (by simp [S]) f0_ne_f2)) hp.1.symm
+  · exact (ne_of_lt (hmin f2 (by simp [S]) f2_ne_f3)) hp.2.symm
+  · exact (ne_of_lt (hmin f1 (by simp [S]) f1_ne_f3)) hp.2.symm
+
+end
 
 end OMA.MO487180
 
-theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_487180.main) := OMA.MO487180.disproof
+theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_487180.main) :=
+  OMA.MO487180.counterexample
